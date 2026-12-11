@@ -2,77 +2,77 @@ package inventario_api.service;
 
 import inventario_api.dto.ProductoRequest;
 import inventario_api.dto.ProductoResponse;
+import inventario_api.entity.ProductoEntity;
 import inventario_api.exception.ProductoNoEncontradoException;
 import inventario_api.exception.StockInsuficienteException;
-import inventario_api.model.Producto;
+import inventario_api.repository.ProductoRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 
 @Service
 public class InventarioService {
-    private final Map<String, Producto> catalogo = new HashMap<>();
 
+    private final ProductoRepository productoRepository;
+
+    public InventarioService(ProductoRepository productoRepository) {
+        this.productoRepository = productoRepository;
+    }
+
+    @Transactional
     public ProductoResponse registrarProducto(ProductoRequest request) {
-        if (catalogo.containsKey(request.sku())) {
+        if (productoRepository.existsBySku(request.sku())) {
             throw new IllegalArgumentException("Ya existe un producto registrado con el SKU: " + request.sku());
         }
 
-        Producto nuevoProducto = new Producto(
+        ProductoEntity entidad = new ProductoEntity(
                 request.sku(),
                 request.nombre(),
                 request.precio(),
                 request.stock()
         );
 
-        catalogo.put(nuevoProducto.sku(), nuevoProducto);
-        return toResponse(nuevoProducto);
+        ProductoEntity guardado = productoRepository.save(entidad);
+        return toResponse(guardado);
     }
 
+    @Transactional(readOnly = true)
     public ProductoResponse buscarPorSku(String sku) {
-        Producto producto = obtenerProductoInterno(sku);
-        return toResponse(producto);
+        ProductoEntity entidad = obtenerEntidadPorSku(sku);
+        return toResponse(entidad);
     }
 
+    @Transactional
     public ProductoResponse descontarStock(String sku, int cantidad) {
-        Producto actual = obtenerProductoInterno(sku);
+        ProductoEntity actual = obtenerEntidadPorSku(sku);
 
-        if (actual.stock() < cantidad) {
-            throw new StockInsuficienteException(sku, actual.stock(), cantidad);
+        if (actual.getStock() < cantidad) {
+            throw new StockInsuficienteException(sku, actual.getStock(), cantidad);
         }
 
-        Producto actualizado = new Producto(
-                actual.sku(),
-                actual.nombre(),
-                actual.precio(),
-                actual.stock() - cantidad
-        );
-
-        catalogo.put(sku, actualizado);
-        return toResponse(actualizado);
+        actual.setStock(actual.getStock() - cantidad);
+        return toResponse(actual);
     }
 
+    @Transactional(readOnly = true)
     public List<ProductoResponse> listarConStockBajo(int umbral) {
-        return catalogo.values().stream()
-                .filter(p -> p.stock() <= umbral)
+        return productoRepository.findByStockLessThanEqual(umbral).stream()
                 .map(this::toResponse)
                 .toList();
     }
 
-    private Producto obtenerProductoInterno(String sku) {
-        return Optional.ofNullable(catalogo.get(sku))
+    private ProductoEntity obtenerEntidadPorSku(String sku) {
+        return productoRepository.findBySku(sku)
                 .orElseThrow(() -> new ProductoNoEncontradoException(sku));
     }
 
-    private ProductoResponse toResponse(Producto producto) {
+    private ProductoResponse toResponse(ProductoEntity entidad) {
         return new ProductoResponse(
-                producto.sku(),
-                producto.nombre(),
-                producto.precio(),
-                producto.stock()
+                entidad.getSku(),
+                entidad.getNombre(),
+                entidad.getPrecio(),
+                entidad.getStock()
         );
     }
 }
