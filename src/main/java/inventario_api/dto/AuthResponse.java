@@ -1,4 +1,3 @@
 package inventario_api.dto;
 
-public record AuthResponse() {
-}
+public record AuthResponse(String token) { }

@@ -2,6 +2,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: inventario-postgres
+    restart: unless-stopped # Reinicia el contenedor salvo que se haya detenido manualmente
     environment:
       POSTGRES_DB: inventario_db
       POSTGRES_USER: inventario_user
